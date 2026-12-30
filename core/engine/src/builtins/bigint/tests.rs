@@ -535,3 +535,45 @@ fn as_int_n_and_as_uint_n_match_reference_across_word_boundaries() {
         }
     }
 }
+
+#[test]
+fn string_to_bigint_valid_literals() {
+    run_test_actions([
+        TestAction::assert_eq("BigInt('-0012')", JsBigInt::new(-12)),
+        TestAction::assert_eq("BigInt('+12')", JsBigInt::new(12)),
+        TestAction::assert_eq("BigInt('0B101')", JsBigInt::new(5)),
+        TestAction::assert_eq("BigInt('0o17')", JsBigInt::new(15)),
+        TestAction::assert_eq("BigInt('0XfF')", JsBigInt::new(255)),
+        // `StrWhiteSpaceChar` includes `<ZWNBSP>`, all `<USP>`, and the line terminators.
+        TestAction::assert_eq(r"BigInt('\uFEFF\xA0 12\t\u2028\uFEFF')", JsBigInt::new(12)),
+        TestAction::assert_eq(r"BigInt('\uFEFF')", JsBigInt::new(0)),
+        TestAction::assert(r"12n == '\uFEFF12' && '\uFEFF12' > 11n"),
+    ]);
+}
+
+#[test]
+fn string_to_bigint_invalid_literals() {
+    let literals = [
+        // Numeric separators are only part of the source text grammar.
+        "1_0", "1_", "_1", "1__0", "0x1_0", "0b1_1", "0o1_7", "-1_0",
+        // Only decimal literals can have a sign, and only one.
+        "0x-1", "0x+1", "0b-1", "0o+1", "-0x1", "+0x1", "--1", "+-1", "+", "-", "- 1",
+        // Digits outside of the radix, or no digits at all.
+        "0b2", "0o8", "0xg", "0x", "1n", "1.0", "1e3",
+        // `<NEL>` is not `StrWhiteSpaceChar`, and only ASCII digits are digits.
+        r"\x851", r"\uFF11", r"\uD800",
+    ];
+
+    run_test_actions(literals.into_iter().flat_map(|literal| {
+        [
+            TestAction::assert(format!(
+                "try {{ BigInt('{literal}'); false }} catch (e) {{ e instanceof SyntaxError }}"
+            )),
+            // An invalid literal is neither equal, less, nor greater.
+            TestAction::assert(format!(
+                "[-1n, 1n, 3n, 10n, 15n, 16n].every(\
+                    n => n != '{literal}' && !(n < '{literal}') && !(n >= '{literal}'))"
+            )),
+        ]
+    }));
+}

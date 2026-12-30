@@ -117,10 +117,30 @@ impl JsBigInt {
         // 1. Let text be ! StringToCodePoints(str).
         // 2. Let literal be ParseText(text, StringIntegerLiteral).
         // 3. If literal is a List of errors, return undefined.
+        let literal = string.trim().to_std_string().ok()?;
+
+        if literal.is_empty() {
+            return Some(Self::zero());
+        }
+
+        let (radix, number, digits) = match literal.as_bytes() {
+            [b'0', b'b' | b'B', ..] => (2, &literal[2..], &literal[2..]),
+            [b'0', b'o' | b'O', ..] => (8, &literal[2..], &literal[2..]),
+            [b'0', b'x' | b'X', ..] => (16, &literal[2..], &literal[2..]),
+            // Only decimal literals can have a sign.
+            [b'+' | b'-', ..] => (10, &literal[..], &literal[1..]),
+            _ => (10, &literal[..], &literal[..]),
+        };
+
+        // `from_string_radix` also accepts numeric separators, and a sign for every radix.
+        if !digits.chars().all(|c| c.is_digit(radix)) {
+            return None;
+        }
+
         // 4. Let mv be the MV of literal.
         // 5. Assert: mv is an integer.
         // 6. Return ℤ(mv).
-        JsBigInt::from_string(string.to_std_string().ok().as_ref()?)
+        Self::from_string_radix(number, radix)
     }
 
     /// This function takes a string and converts it to `BigInt` type.
@@ -131,26 +151,8 @@ impl JsBigInt {
     /// [spec]: https://tc39.es/ecma262/#sec-stringtobigint
     #[inline]
     #[must_use]
-    pub fn from_string(mut string: &str) -> Option<Self> {
-        string = string.trim();
-
-        if string.is_empty() {
-            return Some(Self::zero());
-        }
-
-        let mut radix = 10;
-        if string.starts_with("0b") || string.starts_with("0B") {
-            radix = 2;
-            string = &string[2..];
-        } else if string.starts_with("0x") || string.starts_with("0X") {
-            radix = 16;
-            string = &string[2..];
-        } else if string.starts_with("0o") || string.starts_with("0O") {
-            radix = 8;
-            string = &string[2..];
-        }
-
-        Self::from_string_radix(string, radix)
+    pub fn from_string(string: &str) -> Option<Self> {
+        Self::from_js_string(&JsString::from(string))
     }
 
     /// Checks for `SameValueZero` equality.
