@@ -478,3 +478,81 @@ fn nested_arrow_functions_have_the_this_of_their_method() {
         TestAction::assert_eq("object.inDefaultParameter()", 3),
     ]);
 }
+
+#[test]
+fn assignment_to_function_name_in_nested_strict_code() {
+    const ERROR: &str = "cannot mutate an immutable binding 'g'";
+
+    let sources = [
+        "(function() { 'use strict'; (function g() { g = 1; })(); })()",
+        "(() => { 'use strict'; (function g() { g = 1; })(); })()",
+        "(function() { 'use strict'; function h() { (function g() { g = 1; })(); } h(); })()",
+        "(function() { 'use strict'; (function g() { (() => { g++; })(); })(); })()",
+        "(function() { 'use strict'; (function g() { [g] = [1]; })(); })()",
+        "(function() { 'use strict'; (function g() { eval('g = 1'); })(); })()",
+        "(function() { 'use strict'; (function* g() { g = 1; })().next(); })()",
+        "class A { static m() { (function g() { g = 1; })(); } } A.m()",
+        "(class { static m() { (function g() { g = 1; })(); } }).m()",
+        "(class { static #f = (function g() { g = 1; })(); })",
+        "(class { static { (function g() { g = 1; })(); } })",
+        "(class { [(function g() { g = 1; })()]() {} })",
+        "(class extends (function g() { g = 1; })() {})",
+    ];
+
+    run_test_actions(
+        sources
+            .map(|source| TestAction::assert_native_error(source, JsNativeErrorKind::Type, ERROR)),
+    );
+}
+
+#[test]
+fn assignment_to_function_name_in_sloppy_code() {
+    run_test_actions([
+        TestAction::assert_eq(
+            "(function g() { g = 1; return typeof g; })()",
+            js_str!("function"),
+        ),
+        // Strictness must not leak out of the strict function or the class.
+        TestAction::assert_eq(
+            indoc! {r#"
+                (function() {
+                    (function() { "use strict"; })();
+                    class A { m() {} }
+                    (class { m() {} });
+                    return (function g() { g = 1; return typeof g; })();
+                })()
+            "#},
+            js_str!("function"),
+        ),
+        TestAction::assert_eq(
+            "(function() { class A {} return (function(a) { arguments[0] = 2; return a; })(1); })()",
+            2,
+        ),
+    ]);
+}
+
+#[test]
+fn arguments_in_nested_strict_function() {
+    run_test_actions([
+        TestAction::assert_eq(
+            indoc! {r#"
+                (function() {
+                    "use strict";
+                    return (function(a, b) { arguments[0] = 2; b = 3; return [a, arguments[1]].join(); })(1, 1);
+                })()
+            "#},
+            js_str!("1,1"),
+        ),
+        TestAction::assert_eq(
+            indoc! {r#"
+                (function() {
+                    "use strict";
+                    return (function(a, b = eval("var x = 5; x + a"), c = typeof x) {
+                        return [arguments.length, a, b, c].join();
+                    })(1);
+                })()
+            "#},
+            js_str!("1,1,6,undefined"),
+        ),
+    ]);
+}

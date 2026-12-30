@@ -789,6 +789,8 @@ impl<'ast> VisitorMut<'ast> for BindingCollectorVisitor<'_> {
         let name = node.name().to_js_string(self.interner);
         name_scope.create_immutable_binding(name, true);
         std::mem::swap(&mut self.scope, &mut name_scope);
+        // All parts of a class are strict mode code.
+        let old_strict = std::mem::replace(&mut self.strict, true);
         if let Some(super_ref) = &mut node.super_ref {
             self.visit_expression_mut(super_ref)?;
         }
@@ -798,6 +800,7 @@ impl<'ast> VisitorMut<'ast> for BindingCollectorVisitor<'_> {
         for element in &mut *node.elements {
             self.visit_class_element_mut(element)?;
         }
+        self.strict = old_strict;
         std::mem::swap(&mut self.scope, &mut name_scope);
         node.name_scope = name_scope;
         ControlFlow::Continue(())
@@ -819,6 +822,8 @@ impl<'ast> VisitorMut<'ast> for BindingCollectorVisitor<'_> {
             name_scope = Some(scope);
         }
 
+        // All parts of a class are strict mode code.
+        let old_strict = std::mem::replace(&mut self.strict, true);
         if let Some(super_ref) = &mut node.super_ref {
             self.visit_expression_mut(super_ref)?;
         }
@@ -828,6 +833,7 @@ impl<'ast> VisitorMut<'ast> for BindingCollectorVisitor<'_> {
         for element in &mut *node.elements {
             self.visit_class_element_mut(element)?;
         }
+        self.strict = old_strict;
         if let Some(mut scope) = name_scope {
             std::mem::swap(&mut self.scope, &mut scope);
         }
@@ -1187,7 +1193,9 @@ impl BindingCollectorVisitor<'_> {
         strict: bool,
         arrow: bool,
     ) -> ControlFlow<&'static str> {
+        // Functions nested in strict mode code are strict too.
         let strict = self.strict || strict;
+        let old_strict = std::mem::replace(&mut self.strict, strict);
         let old_in_arrow = self.in_arrow;
         self.in_arrow = arrow;
 
@@ -1229,6 +1237,7 @@ impl BindingCollectorVisitor<'_> {
         *scopes = function_scopes;
 
         self.in_arrow = old_in_arrow;
+        self.strict = old_strict;
 
         ControlFlow::Continue(())
     }
