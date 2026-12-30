@@ -20,6 +20,50 @@ fn class_field_initializer_name_static() {
 }
 
 #[test]
+fn field_named_async_before_line_terminator() {
+    run_test_actions([
+        TestAction::run(indoc! {r#"
+            // Own names of an instance, the prototype, and the class.
+            function names(C) {
+                return [new C(), C.prototype, C]
+                    .map(o => Object.getOwnPropertyNames(o)
+                        .filter(n => !["constructor", "length", "name", "prototype"].includes(n)))
+                    .join("|");
+            }
+        "#}),
+        TestAction::assert_eq("names(class { async\na() {} })", js_str!("async|a|")),
+        TestAction::assert_eq("names(class { async\n*a() {} })", js_str!("async|a|")),
+        TestAction::assert_eq("names(class { async\nget a() {} })", js_str!("async|a|")),
+        TestAction::assert_eq("names(class { async\nasync a() {} })", js_str!("async|a|")),
+        TestAction::assert_eq("names(class { async /*\n*/ a() {} })", js_str!("async|a|")),
+        TestAction::assert_eq("names(class { async\na })", js_str!("async,a||")),
+        TestAction::assert_eq("names(class { async\n[1 + 1] })", js_str!("2,async||")),
+        TestAction::assert_eq("names(class { async\n#a })", js_str!("async||")),
+        TestAction::assert_eq(
+            "names(class { async\nconstructor() {} })",
+            js_str!("async||"),
+        ),
+        TestAction::assert_eq("names(class { async\nstatic a() {} })", js_str!("async||a")),
+        TestAction::assert_eq("names(class { static async\na() {} })", js_str!("|a|async")),
+        TestAction::assert_eq(
+            "names(class { static\nasync\na() {} })",
+            js_str!("|a|async"),
+        ),
+        TestAction::assert_eq("names(class {\nasync\na() {} })", js_str!("async|a|")),
+        // These are still async methods.
+        TestAction::assert_eq("names(class {\nasync a() {} })", js_str!("|a|")),
+        TestAction::assert_eq("names(class { static\nasync a() {} })", js_str!("||a")),
+        TestAction::assert_eq("names(class { async a\n() {} })", js_str!("|a|")),
+        TestAction::assert("new (class {\nasync a() {} })().a() instanceof Promise"),
+        TestAction::assert_native_error(
+            "({ async\na() {} })",
+            crate::JsNativeErrorKind::Syntax,
+            "unexpected token 'line terminator', Async object methods at line 1, col 9",
+        ),
+    ]);
+}
+
+#[test]
 fn class_field_initializer_name() {
     run_test_actions([
         TestAction::run(indoc! {r#"
