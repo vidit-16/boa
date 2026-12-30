@@ -133,6 +133,28 @@ fn property_initializer_reference_escaped_variable() {
 }
 
 #[test]
+fn string_literal_constructor() {
+    run_test_actions([
+        TestAction::run(indoc! {r#"
+            class A { 'constructor'(x) { this.x = x; } }
+            class B extends A { "constructor"() { super(1); this.y = 2; } }
+            // These are all ordinary methods.
+            class C {
+                constructor() { this.z = 3; }
+                static 'constructor'() { return "static"; }
+                ['constructor']() { return "computed"; }
+            }
+        "#}),
+        TestAction::assert("new A(5).x === 5 && A.length === 1"),
+        TestAction::assert("A.prototype.constructor === A"),
+        TestAction::assert("new B().x === 1 && new B().y === 2"),
+        TestAction::assert("new C().z === 3"),
+        TestAction::assert("C.constructor() === 'static'"),
+        TestAction::assert("C.prototype.constructor() === 'computed'"),
+    ]);
+}
+
+#[test]
 fn private_field_initializer_reference_non_escaped_variable() {
     run_test_actions([
         TestAction::run(indoc! {r#"

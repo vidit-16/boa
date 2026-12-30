@@ -1,4 +1,4 @@
-use crate::parser::tests::check_script_parser;
+use crate::parser::tests::{check_invalid_script, check_script_parser};
 use boa_ast::{
     Declaration, Expression, Span, Statement, StatementList, StatementListItem,
     declaration::{LexicalDeclaration, Variable, VariableList},
@@ -254,4 +254,29 @@ fn check_non_reserved_keyword_as_identifier() {
         .into()],
         interner,
     );
+}
+
+#[test]
+fn check_string_literal_constructor_early_errors() {
+    for name in ["constructor", "'constructor'", r"'\x63onstructor'"] {
+        check_invalid_script(&format!("class A {{ get {name}() {{}} }}"));
+        check_invalid_script(&format!("class A {{ set {name}(a) {{}} }}"));
+        check_invalid_script(&format!("class A {{ *{name}() {{}} }}"));
+        check_invalid_script(&format!("class A {{ async {name}() {{}} }}"));
+        check_invalid_script(&format!("class A {{ async *{name}() {{}} }}"));
+        check_invalid_script(&format!("class A {{ constructor() {{}} {name}() {{}} }}"));
+        check_invalid_script(&format!("class A {{ {name}() {{}} 'constructor'() {{}} }}"));
+        check_invalid_script(&format!("class A {{ {name}() {{ super(); }} }}"));
+    }
+}
+
+#[test]
+fn check_private_constructor_early_errors() {
+    for prefix in ["", "get ", "set ", "*", "async ", "async *"] {
+        let param = if prefix == "set " { "a" } else { "" };
+        check_invalid_script(&format!("class A {{ {prefix}#constructor({param}) {{}} }}"));
+        check_invalid_script(&format!(
+            "class A {{ static {prefix}#constructor({param}) {{}} }}"
+        ));
+    }
 }
