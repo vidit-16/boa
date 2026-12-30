@@ -56,6 +56,54 @@ fn object_rest_excludes_nested_pattern_keys() {
 }
 
 #[test]
+fn object_rest_property_access_excludes_keys() {
+    run_test_actions([
+        TestAction::run(indoc! {r#"
+            const symbol = Symbol("key");
+            const source = () => ({ a: 1, b: 2, 3: 4, [symbol]: 5, keep: 6 });
+            const keys = (object) => Reflect.ownKeys(object).map(String).join();
+
+            let a, target = {};
+            class Private {
+                #rest;
+                assign() {
+                    ({ a, ...this.#rest } = source());
+                    return this.#rest;
+                }
+            }
+        "#}),
+        TestAction::assert_eq(
+            "({ a, ...target.rest } = source()); keys(target.rest)",
+            js_str!("3,b,keep,Symbol(key)"),
+        ),
+        TestAction::assert_eq(
+            "({ a: target.a, b: a = 1, ...target['rest'] } = source()); keys(target.rest)",
+            js_str!("3,keep,Symbol(key)"),
+        ),
+        TestAction::assert_eq(
+            "({ [symbol]: target.a, 3: a, ...target.rest } = source()); keys(target.rest)",
+            js_str!("a,b,keep"),
+        ),
+        TestAction::assert_eq(
+            "({ a: [a] = [], b: {}, ...target.rest } = { ...source(), a: undefined }); keys(target.rest)",
+            js_str!("3,keep,Symbol(key)"),
+        ),
+        TestAction::assert_eq(
+            "for ({ a, ...target.rest } of [source()]); keys(target.rest)",
+            js_str!("3,b,keep,Symbol(key)"),
+        ),
+        TestAction::assert_eq(
+            "({ ...target.rest } = source()); keys(target.rest)",
+            js_str!("3,a,b,keep,Symbol(key)"),
+        ),
+        TestAction::assert_eq(
+            "keys(new Private().assign())",
+            js_str!("3,b,keep,Symbol(key)"),
+        ),
+    ]);
+}
+
+#[test]
 fn spread_with_arguments() {
     run_test_actions([
         TestAction::run(indoc! {r#"
