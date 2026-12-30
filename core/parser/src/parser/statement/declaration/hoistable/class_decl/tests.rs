@@ -1,4 +1,4 @@
-use crate::parser::tests::check_script_parser;
+use crate::parser::tests::{check_invalid_script, check_script_parser};
 use boa_ast::{
     Declaration, Expression, Span, Statement, StatementList, StatementListItem,
     declaration::{LexicalDeclaration, Variable, VariableList},
@@ -128,6 +128,25 @@ fn check_async_field() {
         ],
         interner,
     );
+}
+
+#[test]
+fn check_yield_and_await_in_field_initializer() {
+    for field in ["a", "static a", "#a", "static #a", "'a'", "[a]"] {
+        check_invalid_script(&format!(
+            "function* f() {{ class A {{ {field} = yield 1; }} }}"
+        ));
+        check_invalid_script(&format!(
+            "function* f() {{ class A {{ {field} = yield; }} }}"
+        ));
+        check_invalid_script(&format!(
+            "async function f() {{ class A {{ {field} = await 1; }} }}"
+        ));
+        check_invalid_script(&format!("async () => class {{ {field} = [await 1]; }}"));
+        check_invalid_script(&format!(
+            "async function* f() {{ class A {{ {field} = () => await 1; }} }}"
+        ));
+    }
 }
 
 #[test]

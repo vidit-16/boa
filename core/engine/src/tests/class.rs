@@ -38,6 +38,26 @@ fn class_field_initializer_name() {
 }
 
 #[test]
+fn yield_and_await_in_computed_field_names() {
+    run_test_actions([
+        TestAction::run(indoc! {r#"
+            function* names() {
+                class A {
+                    [yield 1] = 2;
+                    static [yield 2] = 3;
+                    c = function* () { yield 4; };
+                }
+                return [new A().a, A.b, new A().c().next().value].join();
+            }
+            const iterator = names();
+            iterator.next();
+            iterator.next("a");
+        "#}),
+        TestAction::assert_eq("iterator.next('b').value", js_str!("2,3,4")),
+    ]);
+}
+
+#[test]
 fn class_superclass_from_regex_error() {
     run_test_actions([TestAction::assert_native_error(
         "class A extends /=/ {}",
